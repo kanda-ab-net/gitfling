@@ -305,12 +305,23 @@ select.glass-input {
 }
 
 .badge {
+  font: inherit;
   font-size: 11.5px;
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--sel);
   color: var(--accent);
   font-weight: 600;
+  border: none;
+  appearance: none;
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+.badge:hover {
+  filter: brightness(1.1);
+}
+.menu-item.current {
+  color: var(--accent);
 }
 .mini-badge {
   font-size: 11px;

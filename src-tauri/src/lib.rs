@@ -4,7 +4,7 @@ mod profiles;
 mod remote;
 
 use deploy::{DeployFile, DeployResult};
-use git::{GitStatus, LocalDirEntry};
+use git::{BranchInfo, GitStatus, LocalDirEntry};
 use profiles::Profile;
 use remote::RemoteEntry;
 use tauri::AppHandle;
@@ -50,6 +50,22 @@ async fn git_status(
 #[tauri::command]
 async fn local_browse(repo_path: String, path: String) -> Result<Vec<LocalDirEntry>, String> {
     tauri::async_runtime::spawn_blocking(move || git::local_browse(&repo_path, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// ローカルブランチの切り替え用UIに表示する一覧。
+#[tauri::command]
+async fn git_branches(repo_path: String) -> Result<Vec<BranchInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || git::list_branches(&repo_path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// ローカルブランチを切り替える。
+#[tauri::command]
+async fn git_checkout_branch(repo_path: String, branch: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || git::checkout_branch(&repo_path, &branch))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -167,6 +183,8 @@ pub fn run() {
             delete_profile,
             git_status,
             local_browse,
+            git_branches,
+            git_checkout_branch,
             remote_connect_test,
             remote_list,
             remote_browse,

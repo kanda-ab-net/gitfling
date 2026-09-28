@@ -208,6 +208,60 @@ pub fn tracked_files(repo_path: &str, local_root: &str) -> Result<Vec<String>, S
     Ok(files)
 }
 
+/// ローカルブランチ一覧の1項目。
+#[derive(Debug, Serialize)]
+pub struct BranchInfo {
+    pub name: String,
+    /// 現在チェックアウトされているブランチかどうか。
+    pub is_head: bool,
+}
+
+/// ローカルブランチの一覧（名前順）を返す。現在のブランチには is_head=true が付く。
+pub fn list_branches(repo_path: &str) -> Result<Vec<BranchInfo>, String> {
+    let repo = Repository::open(repo_path).map_err(|e| format!("リポジトリを開けません: {e}"))?;
+    let head_name = repo
+        .head()
+        .ok()
+        .and_then(|h| h.shorthand().map(|s| s.to_string()));
+
+    let mut branches = Vec::new();
+    let iter = repo
+        .branches(Some(git2::BranchType::Local))
+        .map_err(|e| format!("ブランチ一覧を取得できません: {e}"))?;
+    for item in iter {
+        let (branch, _) = item.map_err(|e| e.to_string())?;
+        if let Some(name) = branch.name().map_err(|e| e.to_string())? {
+            branches.push(BranchInfo {
+                is_head: Some(name) == head_name.as_deref(),
+                name: name.to_string(),
+            });
+        }
+    }
+    branches.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(branches)
+}
+
+/// ローカルブランチを切り替える（作業ツリーの内容も HEAD の指すブランチに更新する）。
+/// 未コミットの変更がチェックアウトで失われる場合は libgit2 が安全側でエラーを返す。
+pub fn checkout_branch(repo_path: &str, branch: &str) -> Result<(), String> {
+    let repo = Repository::open(repo_path).map_err(|e| format!("リポジトリを開けません: {e}"))?;
+    let branch_ref = repo
+        .find_branch(branch, git2::BranchType::Local)
+        .map_err(|e| format!("ブランチ '{branch}' が見つかりません: {e}"))?;
+    let reference = branch_ref.into_reference();
+    let object = reference
+        .peel(git2::ObjectType::Commit)
+        .map_err(|e| e.to_string())?;
+    repo.checkout_tree(&object, None).map_err(|e| {
+        format!("チェックアウトに失敗しました（未コミットの変更が失われる可能性があります）: {e}")
+    })?;
+    let ref_name = reference
+        .name()
+        .ok_or_else(|| "ブランチ名を解決できません".to_string())?;
+    repo.set_head(ref_name).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// ローカルディレクトリのエントリ（サブフォルダのみ）。プロファイルの
 /// 「ローカルの同期ベースフォルダ」を選ぶ GUI ダイアログ用。
 #[derive(Debug, Serialize)]
@@ -381,6 +435,62 @@ mod tests {
         let dir = tmp_repo();
         let gi = load_ignore(dir.to_str().unwrap());
         assert!(!is_ignored(&gi, "anything.js"));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn list_branches_marks_head_and_lists_all() {
+        let dir = tmp_repo();
+        let repo = Repository::open(&dir).unwrap();
+        let head_name = repo.head().unwrap().shorthand().unwrap().to_string();
+        let head_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("feature", &head_commit, false).unwrap();
+
+        let branches = list_branches(dir.to_str().unwrap()).unwrap();
+        let head_entry = branches.iter().find(|b| b.name == head_name).unwrap();
+        assert!(head_entry.is_head);
+        let feature_entry = branches.iter().find(|b| b.name == "feature").unwrap();
+        assert!(!feature_entry.is_head);
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn checkout_branch_switches_head_and_working_tree() {
+        let dir = tmp_repo();
+        let repo = Repository::open(&dir).unwrap();
+        let original = repo.head().unwrap().shorthand().unwrap().to_string();
+        let original_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("feature", &original_commit, false).unwrap();
+
+        // feature に切り替えてから、そのブランチにだけ存在するファイルをコミットする
+        checkout_branch(dir.to_str().unwrap(), "feature").unwrap();
+        fs::write(dir.join("feature-only.txt"), b"only on feature").unwrap();
+        {
+            let repo = Repository::open(&dir).unwrap();
+            let mut index = repo.index().unwrap();
+            index.add_path(Path::new("feature-only.txt")).unwrap();
+            index.write().unwrap();
+            let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+            let sig = repo.signature().unwrap();
+            let parent = repo.head().unwrap().peel_to_commit().unwrap();
+            repo.commit(Some("HEAD"), &sig, &sig, "add feature file", &tree, &[&parent])
+                .unwrap();
+        }
+        assert!(dir.join("feature-only.txt").exists());
+
+        // 元のブランチに戻すと feature 専用ファイルは消え、HEADも戻る
+        checkout_branch(dir.to_str().unwrap(), &original).unwrap();
+        assert!(!dir.join("feature-only.txt").exists());
+        assert_eq!(
+            head_hash(dir.to_str().unwrap()).unwrap(),
+            original_commit.id().to_string()
+        );
+
+        // 再度 feature に切り替えるとファイルが復活する
+        checkout_branch(dir.to_str().unwrap(), "feature").unwrap();
+        assert!(dir.join("feature-only.txt").exists());
+
         fs::remove_dir_all(&dir).ok();
     }
 }

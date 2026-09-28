@@ -22,6 +22,7 @@ const el = {
   editProfileBtn: $("editProfileBtn"),
   repoPath: $("repoPath"),
   branchBadge: $("branchBadge"),
+  branchMenu: $("branchMenu"),
   refreshBtn: $("refreshBtn"),
   connectBtn: $("connectBtn"),
   deployBtn: $("deployBtn"),
@@ -145,6 +146,7 @@ async function refreshLocalView() {
   } else {
     state.files = [];
     el.branchBadge.hidden = true;
+    closeBranchMenu();
     renderDiff();
     updateLocalRootBadge();
     updateButtons();
@@ -397,6 +399,61 @@ async function refreshGit() {
     el.diffList.innerHTML = `<div class="empty-state"><div class="empty-emoji">⚠️</div><p>${e}</p></div>`;
   }
   updateButtons();
+}
+
+// ---------- ブランチ切り替え ----------
+function closeBranchMenu() {
+  el.branchMenu.hidden = true;
+}
+
+async function toggleBranchMenu(e) {
+  e.stopPropagation();
+  if (!state.repoPath) return;
+  const willOpen = el.branchMenu.hidden;
+  closeMenu();
+  if (!willOpen) {
+    closeBranchMenu();
+    return;
+  }
+  el.branchMenu.hidden = false;
+  await loadBranches();
+}
+
+async function loadBranches() {
+  el.branchMenu.innerHTML = `<div class="tree-loading">読み込み中…</div>`;
+  try {
+    const branches = await invoke("git_branches", { repoPath: state.repoPath });
+    el.branchMenu.innerHTML = "";
+    if (branches.length === 0) {
+      el.branchMenu.innerHTML = `<div class="picker-empty">ブランチがありません</div>`;
+      return;
+    }
+    for (const b of branches) {
+      const item = document.createElement("button");
+      item.className = "menu-item" + (b.is_head ? " current" : "");
+      item.innerHTML = `
+        <span class="menu-emoji">${b.is_head ? "✓" : "⎇"}</span>
+        <span class="menu-text"><strong>${b.name}</strong></span>
+      `;
+      item.addEventListener("click", () => switchBranch(b.name));
+      el.branchMenu.appendChild(item);
+    }
+  } catch (e) {
+    el.branchMenu.innerHTML = `<div class="picker-empty" style="color:var(--danger)">一覧エラー: ${e}</div>`;
+  }
+}
+
+async function switchBranch(name) {
+  closeBranchMenu();
+  if (!state.repoPath || name === state.branch) return;
+  setStatus(`ブランチを ${name} に切り替え中…`);
+  try {
+    await invoke("git_checkout_branch", { repoPath: state.repoPath, branch: name });
+    setStatus(`ブランチを ${name} に切り替えました`, "ok");
+    await refreshGit();
+  } catch (e) {
+    setStatus(`ブランチの切り替えに失敗: ${e}`, "error");
+  }
 }
 
 const STATUS_LABEL = {
@@ -727,13 +784,18 @@ el.connectBtn.addEventListener("click", connectRemote);
 el.deployBtn.addEventListener("click", deploy);
 el.moreBtn.addEventListener("click", (e) => {
   e.stopPropagation();
+  closeBranchMenu();
   el.moreMenu.hidden = !el.moreMenu.hidden;
 });
 el.initBtn.addEventListener("click", gitFtpInit);
 el.catchupBtn.addEventListener("click", gitFtpCatchup);
+el.branchBadge.addEventListener("click", toggleBranchMenu);
 // メニュー外クリックで閉じる
 document.addEventListener("click", (e) => {
-  if (!el.moreMenu.hidden && !e.target.closest(".menu-wrap")) closeMenu();
+  if (!el.moreMenu.hidden && !e.target.closest("#moreBtn, #moreMenu")) closeMenu();
+  if (!el.branchMenu.hidden && !e.target.closest("#branchBadge, #branchMenu")) {
+    closeBranchMenu();
+  }
 });
 el.addProfileBtn.addEventListener("click", () => openProfileModal(null));
 el.editProfileBtn.addEventListener("click", () =>

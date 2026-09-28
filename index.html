@@ -14,7 +14,7 @@
       <span class="blob blob-c"></span>
     </div>
 
-    <div id="app">
+    <div id="app" data-tauri-drag-region>
       <!-- タイトルバー -->
       <header class="titlebar" data-tauri-drag-region>
         <div class="titlebar-title" data-tauri-drag-region>
@@ -32,7 +32,10 @@
         <span class="repo-label">📁 リポジトリ:</span>
         <span id="repoPath" class="repo-path">未選択</span>
         <span class="spacer"></span>
-        <span id="branchBadge" class="badge" hidden></span>
+        <div class="menu-wrap">
+          <button id="branchBadge" class="badge" hidden title="ブランチを切り替え"></button>
+          <div class="menu glass-panel-strong" id="branchMenu" hidden></div>
+        </div>
         <button id="refreshBtn" class="glass-btn" disabled>↻ 更新</button>
         <button id="connectBtn" class="glass-btn" disabled>🔌 接続</button>
         <div class="menu-wrap">
