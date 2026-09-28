@@ -1,6 +1,6 @@
 cask "gitfling" do
-  version "0.1.0"
-  sha256 "e2243fcaa3d2b23746ead886b55a720db1436cedf057faaf6150270f91e80fae"
+  version "0.1.1"
+  sha256 "1957f476c008879b2589074918f3498907e3204fadd8c3717133c6f7668f2372"
 
   url "https://github.com/kanda-ab-net/gitfling/releases/download/v#{version}/GitFling_#{version}_aarch64.dmg"
   name "GitFling"
