@@ -1,6 +1,6 @@
 [package]
 name = "gitfling"
-version = "0.1.1"
+version = "0.1.2"
 description = "GitFling - git-ftp compatible GUI (Tauri + Rust)"
 authors = ["kanda"]
 edition = "2021"

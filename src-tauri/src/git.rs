@@ -1,7 +1,6 @@
-use git2::{Delta, DiffOptions, Oid, Repository, Status, StatusOptions, Tree};
+use git2::{Delta, DiffOptions, Oid, Repository, Status, Tree};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::Serialize;
-use std::collections::HashSet;
 use std::path::Path;
 
 const IGNORE_FILE: &str = ".git-ftp-ignore";
@@ -107,8 +106,6 @@ pub fn status(
         .diff_tree_to_tree(old_tree.as_ref(), Some(&head_tree), Some(&mut opts))
         .map_err(|e| format!("差分を計算できません: {e}"))?;
 
-    // 作業ツリーがHEADから変更されているパスの集合（index/worktreeいずれか）
-    let dirty = dirty_paths(&repo);
     // .git-ftp-ignore による除外
     let ignore = load_ignore(repo_path);
 
@@ -137,7 +134,7 @@ pub fn status(
                 continue;
             };
             // 削除ファイルは実体をアップロードしないので dirty 判定の対象外
-            let is_dirty = status != "D" && dirty.contains(&full_path);
+            let is_dirty = status != "D" && is_path_dirty(&repo, &full_path);
             files.push(FileChange {
                 path: rel_path,
                 status: status.to_string(),
@@ -302,34 +299,30 @@ pub fn local_browse(repo_path: &str, path: &str) -> Result<Vec<LocalDirEntry>, S
     Ok(entries)
 }
 
-/// 作業ツリー/インデックスがHEADと異なる（未コミット変更のある）パス集合を返す。
-fn dirty_paths(repo: &Repository) -> HashSet<String> {
-    let mut set = HashSet::new();
-    let mut sopts = StatusOptions::new();
-    sopts
-        .include_untracked(true)
-        .include_ignored(false)
-        .recurse_untracked_dirs(true);
-    let changed = Status::INDEX_NEW
-        | Status::INDEX_MODIFIED
-        | Status::INDEX_DELETED
-        | Status::INDEX_RENAMED
-        | Status::INDEX_TYPECHANGE
-        | Status::WT_NEW
-        | Status::WT_MODIFIED
-        | Status::WT_DELETED
-        | Status::WT_RENAMED
-        | Status::WT_TYPECHANGE;
-    if let Ok(statuses) = repo.statuses(Some(&mut sopts)) {
-        for entry in statuses.iter() {
-            if entry.status().intersects(changed) {
-                if let Some(p) = entry.path() {
-                    set.insert(p.replace('\\', "/"));
-                }
-            }
-        }
-    }
-    set
+/// 作業ツリー/インデックスがHEADと異なる（未コミット変更を含む）かどうかを、
+/// 指定した1ファイルについてのみ判定する。
+///
+/// 以前は `repo.statuses()` でリポジトリ全体（未追跡ファイルも再帰的に）を
+/// スキャンしていたが、無関係な未追跡ファイルが大量にあるリポジトリでは
+/// 差分表示のたびに毎回それら全体を読み直すことになり、差分件数が多いときの
+/// 体感速度に直結していた。差分に含まれるパスだけを個別に問い合わせることで、
+/// コストを「リポジトリ全体のサイズ」ではなく「差分件数」に比例させる。
+fn is_path_dirty(repo: &Repository, path: &str) -> bool {
+    const CHANGED: Status = Status::from_bits_truncate(
+        Status::INDEX_NEW.bits()
+            | Status::INDEX_MODIFIED.bits()
+            | Status::INDEX_DELETED.bits()
+            | Status::INDEX_RENAMED.bits()
+            | Status::INDEX_TYPECHANGE.bits()
+            | Status::WT_NEW.bits()
+            | Status::WT_MODIFIED.bits()
+            | Status::WT_DELETED.bits()
+            | Status::WT_RENAMED.bits()
+            | Status::WT_TYPECHANGE.bits(),
+    );
+    repo.status_file(Path::new(path))
+        .map(|s| s.intersects(CHANGED))
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -404,6 +397,22 @@ mod tests {
         let h = head_hash(dir.to_str().unwrap()).unwrap();
         assert_eq!(h.len(), 40);
         assert!(h.chars().all(|c| c.is_ascii_hexdigit()));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn status_marks_only_the_actually_dirty_file() {
+        let dir = tmp_repo();
+        // index.html だけを未コミットで変更する
+        fs::write(dir.join("index.html"), b"<h1>changed</h1>").unwrap();
+
+        let res = status(dir.to_str().unwrap(), None, "/").unwrap();
+        let changed = res.files.iter().find(|f| f.path == "index.html").unwrap();
+        assert!(changed.dirty);
+
+        let clean = res.files.iter().find(|f| f.path == "src/app.js").unwrap();
+        assert!(!clean.dirty);
+
         fs::remove_dir_all(&dir).ok();
     }
 

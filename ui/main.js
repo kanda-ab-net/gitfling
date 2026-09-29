@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
+const appWindow = getCurrentWindow();
 
 // ---------- 状態 ----------
 const state = {
@@ -470,10 +473,15 @@ function renderDiff() {
     el.selectAll.checked = false;
     return;
   }
-  el.diffList.innerHTML = "";
-  for (const f of state.files) {
+  // 差分件数が多いと、1行ずつ appendChild するたびにレイアウト再計算が走り
+  // メイン(UI)スレッドを長時間占有してしまう。DocumentFragment に一括で
+  // 組み立ててから1回だけ DOM に反映することで、操作不能になる時間を減らす。
+  const fragment = document.createDocumentFragment();
+  state.files.forEach((f, idx) => {
     const row = document.createElement("div");
-    row.className = "diff-row" + (f.dirty ? " dirty" : "");
+    row.className =
+      "diff-row" + (f.dirty ? " dirty" : "") + (f.selected ? " selected" : "");
+    row.dataset.index = idx;
     const st = f.status;
     const dirtyBadge = f.dirty
       ? `<span class="uncommitted-badge" title="作業ツリーの内容がコミット済み内容と異なります（未コミットの変更を含む）">未コミット</span>`
@@ -484,17 +492,24 @@ function renderDiff() {
       <span class="path-text">${f.path}</span>
       ${dirtyBadge}
     `;
-    const chk = row.querySelector(".file-chk");
-    chk.addEventListener("change", () => {
-      f.selected = chk.checked;
-      row.classList.toggle("selected", chk.checked);
-      updateSelectAll();
-      updateButtons();
-    });
-    row.classList.toggle("selected", !!f.selected);
-    el.diffList.appendChild(row);
-  }
+    fragment.appendChild(row);
+  });
+  el.diffList.innerHTML = "";
+  el.diffList.appendChild(fragment);
 }
+
+// チェックボックスごとに個別のリスナーを持たせず、親要素側で一括して処理する
+// （イベント委譲）。差分件数が多いときのリスナー登録コストを避けるため。
+el.diffList.addEventListener("change", (e) => {
+  if (!e.target.classList.contains("file-chk")) return;
+  const row = e.target.closest(".diff-row");
+  const f = state.files[Number(row?.dataset.index)];
+  if (!row || !f) return;
+  f.selected = e.target.checked;
+  row.classList.toggle("selected", e.target.checked);
+  updateSelectAll();
+  updateButtons();
+});
 
 function updateSelectAll() {
   const sel = state.files.filter((f) => f.selected).length;
@@ -833,6 +848,22 @@ el.pickerSelectBtn.addEventListener("click", pickerSelect);
 el.pickerCancelBtn.addEventListener("click", () => (el.pickerModal.hidden = true));
 el.pickerModal.addEventListener("click", (e) => {
   if (e.target === el.pickerModal) el.pickerModal.hidden = true;
+});
+
+// ウインドウ移動: data-tauri-drag-region の自動検出は、ウインドウが非アクティブな
+// 状態からのクリックでしか働かないことがあるため、明示的にも同じ要素を対象に
+// ドラッグを開始する（既に動いている場合の呼び出しは無害）。
+document.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  if (!(e.target instanceof HTMLElement)) return;
+  if (!e.target.hasAttribute("data-tauri-drag-region")) return;
+  appWindow.startDragging().catch(() => {});
+});
+// タイトルバーのダブルクリックで最大化/復元をトグル（ネイティブのタイトルバーと同じ挙動）
+document.addEventListener("dblclick", (e) => {
+  if (!(e.target instanceof HTMLElement)) return;
+  if (!e.target.closest(".titlebar") || e.target.closest(".titlebar-profile")) return;
+  appWindow.toggleMaximize().catch(() => {});
 });
 
 // ---------- 初期化 ----------
