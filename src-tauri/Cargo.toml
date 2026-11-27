@@ -1,6 +1,6 @@
 [package]
 name = "gitfling"
-version = "0.1.2"
+version = "0.1.3"
 description = "GitFling - git-ftp compatible GUI (Tauri + Rust)"
 authors = ["kanda"]
 edition = "2021"
@@ -20,7 +20,9 @@ serde_json = "1"
 git2 = "0.19"
 ignore = "0.4"
 suppaftp = { version = "6", features = ["native-tls"] }
-ssh2 = "0.9"
+# OpenSSL を静的リンクする（Homebrew の openssl@3 が無い Mac でも動き、
+# ad-hoc 署名 + Hardened Runtime でも別 Team ID の dylib 読み込みで落ちないようにする）
+ssh2 = { version = "0.9", features = ["vendored-openssl"] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "5"
 

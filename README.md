@@ -25,9 +25,10 @@ brew install --cask gitfling
 ```
 
 - 対応: Apple Silicon (arm64) macOS のみ
-- 署名・公証（notarization）は行っていないため、初回起動時に Gatekeeper の警告が出ます。
-  「システム設定 > プライバシーとセキュリティ」から「このまま開く」を選択するか、
+- ad-hoc 署名のみで公証（notarization）は行っていないため、初回起動時は Gatekeeper にブロックされます。
+  一度起動を試したあと「システム設定 > プライバシーとセキュリティ」の下部に出る「このまま開く」を選択するか、
   ターミナルで `xattr -dr com.apple.quarantine /Applications/GitFling.app` を実行してください。
+  （macOS 15 Sequoia 以降は Finder の右クリック →「開く」では許可できません）
 
 新しいリリースの出し方は [`.github/workflows/release.yml`](.github/workflows/release.yml) を参照。
 `git tag vX.Y.Z && git push origin vX.Y.Z` で GitHub Actions が `.dmg` をビルドし、下書きリリースを作成します。
@@ -38,7 +39,7 @@ brew install --cask gitfling
 - Node.js / npm
 - Rust（stable, rustup）
 - macOS + Xcode Command Line Tools
-- OpenSSL（`ssh2` 用）: `brew install openssl@3`
+- OpenSSL のインストールは不要（`ssh2` の `vendored-openssl` でソースからビルドして静的リンクします。初回ビルドは数分余分にかかります）
 
 ## セットアップ
 
@@ -49,19 +50,12 @@ npm install
 ## 開発起動
 
 ```bash
-# OpenSSL の場所を Rust に伝える（ssh2 のビルドに必要）
-export OPENSSL_DIR="$(brew --prefix openssl@3)"
-export PKG_CONFIG_PATH="$OPENSSL_DIR/lib/pkgconfig"
-
 npm run tauri dev
 ```
 
 ## リリースビルド（.app / .dmg）
 
 ```bash
-export OPENSSL_DIR="$(brew --prefix openssl@3)"
-export PKG_CONFIG_PATH="$OPENSSL_DIR/lib/pkgconfig"
-
 npm run tauri build
 ```
 
