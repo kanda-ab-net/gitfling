@@ -30,6 +30,11 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 自動アップデート用の署名鍵（npx tauri signer generate で作成した秘密鍵の中身）。
+          # .app.tar.gz の署名（.sig）と latest.json の生成に使う。
+          # 鍵にパスワードが無い場合、PASSWORD の Secret は未登録でよい（空文字になる）
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "GitFling ${{ github.ref_name }}"

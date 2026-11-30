@@ -177,6 +177,10 @@ async fn git_ftp_catchup(id: String, repo_path: String) -> Result<String, String
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // 自動アップデート（GitHub Releases の latest.json を確認し、署名検証してから差し替える）
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        // アップデート適用後の再起動（relaunch）用
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             list_profiles,
             save_profile,

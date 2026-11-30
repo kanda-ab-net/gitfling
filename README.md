@@ -29,10 +29,24 @@ brew install --cask gitfling
   一度起動を試したあと「システム設定 > プライバシーとセキュリティ」の下部に出る「このまま開く」を選択するか、
   ターミナルで `xattr -dr com.apple.quarantine /Applications/GitFling.app` を実行してください。
   （macOS 15 Sequoia 以降は Finder の右クリック →「開く」では許可できません）
+- インストール後はアプリ内で自動アップデートします（起動時に確認。タイトルバーのバージョン表示をクリックすると手動で確認）。
+  そのため `brew upgrade` では更新されません（Cask に `auto_updates true` を指定）。
+
+## リリース
 
 新しいリリースの出し方は [`.github/workflows/release.yml`](.github/workflows/release.yml) を参照。
-`git tag vX.Y.Z && git push origin vX.Y.Z` で GitHub Actions が `.dmg` をビルドし、下書きリリースを作成します。
-公開後、[`Casks/gitfling.rb`](Casks/gitfling.rb) の `version` と `sha256`（`shasum -a 256 GitFling_X.Y.Z_aarch64.dmg`）を更新してください。
+`git tag vX.Y.Z && git push origin vX.Y.Z` で GitHub Actions が `.dmg` と自動アップデート用のファイル
+（`.app.tar.gz`・`.app.tar.gz.sig`・`latest.json`）をビルドし、下書きリリースを作成します。
+**下書きを公開して Latest にした時点で、インストール済みのアプリに更新が通知されます。**
+公開後、新規インストール用に [`Casks/gitfling.rb`](Casks/gitfling.rb) の `version` と `sha256`（`shasum -a 256 GitFling_X.Y.Z_aarch64.dmg`）を更新してください。
+
+### 自動アップデートの署名鍵
+
+アップデートのファイルは専用の鍵で署名され、アプリは `tauri.conf.json` の `plugins.updater.pubkey` で検証してから差し替えます（Apple の署名とは別物です）。
+
+- 秘密鍵: `~/.tauri/gitfling.key`（`npx tauri signer generate -w ~/.tauri/gitfling.key` で作成。リポジトリには入れない）
+- **秘密鍵を紛失すると、インストール済みのアプリへ更新を配信できなくなります**（各自 `brew reinstall` が必要になる）。パスワードマネージャーなどにバックアップしてください。
+- GitHub の Secrets に `TAURI_SIGNING_PRIVATE_KEY`（秘密鍵ファイルの中身）を登録します。鍵にパスワードを付けた場合は `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` も登録します。
 
 ## 必要なもの（開発環境）
 
@@ -56,10 +70,15 @@ npm run tauri dev
 ## リリースビルド（.app / .dmg）
 
 ```bash
+# 自動アップデート用ファイルの署名に使う（パスワード無しの鍵なら PASSWORD は空でよい）
+export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/gitfling.key"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+
 npm run tauri build
 ```
 
 生成物は `src-tauri/target/release/bundle/` に出力されます。
+秘密鍵が無い環境では `npm run tauri build -- --config '{"bundle":{"createUpdaterArtifacts":false}}'` で、アップデート用ファイルを作らずにビルドできます。
 
 ## 使い方
 

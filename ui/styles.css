@@ -676,3 +676,77 @@ select.glass-input {
 [hidden] {
   display: none !important;
 }
+
+/* ---------- アップデート ---------- */
+.version-chip {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--hover);
+  border: none;
+  border-radius: 999px;
+  padding: 2px 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.version-chip:hover {
+  background: var(--sel);
+  color: var(--accent);
+}
+.update-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 64px; /* ステータスバーの上 */
+  z-index: 90; /* モーダル（100〜）より背面 */
+  width: 320px;
+  max-width: calc(100vw - 40px);
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  animation: pop 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.update-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+.update-text {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.update-text:empty {
+  display: none;
+}
+.update-notes {
+  font-size: 12px;
+  line-height: 1.5;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+}
+.update-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.update-progress .progress {
+  flex: 1;
+  width: auto;
+}
+.update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.update-actions:empty {
+  display: none;
+}
